@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
-    <title>Matrix Chat App (КП2-8)</title>
+    <title>Matrix Chat App (КП2-9)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/alpinejs@3.x.x" defer></script>
     
@@ -12,8 +12,12 @@
     <script src="./login.js"></script>
     <script src="./sidebar.js"></script>
     <script src="./chat.js"></script>
-    <script src="./user.js"></script> </head>
-<body class="index-container bg-gray-100 flex justify-center"> <div x-data="chatApp()" x-init="fetchMessages()" :class="accessToken ? 'chat-app-logged-in' : 'w-full'" class="flex w-full"> <div id="sidebar-container" x-show="accessToken" class="w-1/4 min-w-[280px] border-r border-gray-200 overflow-y-auto"></div>
+    <script src="./user.js"></script> 
+</head>
+<body class="index-container bg-gray-100 flex justify-center">
+    <div x-data="chatApp()" x-init="fetchMessages()" :class="accessToken ? 'chat-app-logged-in' : 'w-full'" class="flex w-full">
+        
+        <div id="sidebar-container" x-show="accessToken" class="w-1/4 min-w-[280px] border-r border-gray-200 overflow-y-auto"></div>
         
         <div class="flex-1 flex flex-col relative">
             
@@ -45,9 +49,10 @@
                 newMessage: '', 
                 inviteUser: '', 
                 lastSyncToken: '',
-                roomMembers: [], // НОВА ВЛАСТИВІСТЬ
+                roomMembers: [], 
                 error: '',
                 
+                // Методи
                 login,
                 createRoom,
                 fetchRoomsWithNames,
@@ -57,7 +62,9 @@
                 switchRoom, 
                 sendMessage, 
                 fetchMessages, 
-                fetchRoomMembers // НОВИЙ МЕТОД
+                fetchRoomMembers, 
+                leaveRoom, // ДОДАНО КП2-9
+                kickUser   // ДОДАНО КП2-9
             }
         }
 
@@ -67,7 +74,7 @@
                 { id: 'login-container', file: './login.html' },
                 { id: 'sidebar-container', file: './sidebar.html' },
                 { id: 'chat-container', file: './chat.html' }, 
-                { id: 'user-container', file: './user.html' } // НОВИЙ КОМПОНЕНТ
+                { id: 'user-container', file: './user.html' } 
             ];
 
             templates.forEach(t => {

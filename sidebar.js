@@ -68,7 +68,7 @@ async function fetchRoomsWithNames() {
     }
 }
 
-// --- Частина 2: Взаємодія з чатом (МОДИФІКОВАНО) ---
+// --- Частина 2: Взаємодія з чатом ---
 
 // Перемикання активної кімнати
 function switchRoom(roomId) {
@@ -76,10 +76,10 @@ function switchRoom(roomId) {
     this.roomId = roomId;
     this.messages = []; 
     this.lastSyncToken = '';
-    this.roomMembers = []; // Очищуємо учасників
+    this.roomMembers = [];
     
-    this.fetchMessages(); // Запускаємо завантаження нових повідомлень
-    this.fetchRoomMembers(); // ← НОВИЙ ВИКЛИК: Завантажуємо учасників кімнати
+    this.fetchMessages(); 
+    this.fetchRoomMembers(); 
 }
 
 // Отримання імені кімнати
@@ -87,4 +87,41 @@ function getRoomName(roomId) {
     return this.rooms.find(r => r.roomId === roomId)?.name || roomId;
 }
 
-// Функції inviteUserToRoom та joinRoom були перенесені у user.js
+// --- ДОДАНО КП2-9: Функція для покинути/видалити кімнату ---
+async function leaveRoom(roomId) {
+    if (!this.accessToken || !roomId) return;
+    if (!confirm(`Ви впевнені, що хочете покинути (видалити) кімнату?`)) {
+        return;
+    }
+    try {
+        const res = await fetch(
+            `https://matrix.org/_matrix/client/r0/rooms/${encodeURIComponent(roomId)}/leave`,
+            {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${this.accessToken}`
+                }
+            }
+        );
+        const data = await res.json();
+        if (res.ok) {
+            // Успішно покинуто
+            this.rooms = this.rooms.filter(r => r.roomId !== roomId);
+
+            // Якщо була вибрана саме ця кімната — скидаємо
+            if (this.roomId === roomId) {
+                this.roomId = '';
+                this.messages = [];
+                this.roomMembers = [];
+            }
+            alert('Кімнату покинуто.');
+            await this.fetchRoomsWithNames(); // Оновлюємо список
+        } else {
+            console.error('Leave failed:', data);
+            alert('Не вдалося покинути кімнату: ' + (data.error || 'Невідома помилка'));
+        }
+    } catch (e) {
+        console.error('Leave room error:', e);
+        alert('Помилка: ' + e.message);
+    }
+}
