@@ -2,101 +2,435 @@
 <html lang="uk">
 <head>
     <meta charset="UTF-8">
-    <title>Matrix Chat App (КП2-9)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Matrix Chat App (Final Fix)</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/alpinejs@3.x.x" defer></script>
-    
-    <link rel="stylesheet" href="index.css"> 
-    <link rel="stylesheet" href="login.css">
-    
-    <script src="./login.js"></script>
-    <script src="./sidebar.js"></script>
-    <script src="./chat.js"></script>
-    <script src="./user.js"></script> 
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+    </style>
 </head>
-<body class="index-container bg-gray-100 flex justify-center">
-    <div x-data="chatApp()" x-init="fetchMessages()" :class="accessToken ? 'chat-app-logged-in' : 'w-full'" class="flex w-full">
+<body class="bg-gray-100 h-screen overflow-hidden">
+
+    <div x-data="chatApp()" x-init="initApp()" class="flex h-full w-full">
         
-        <div id="sidebar-container" x-show="accessToken" class="w-1/4 min-w-[280px] border-r border-gray-200 overflow-y-auto"></div>
-        
-        <div class="flex-1 flex flex-col relative">
+        <div x-show="accessToken" class="w-1/4 min-w-[280px] bg-white border-r border-gray-200 flex flex-col">
+            <div class="p-4 bg-gray-50 border-b flex justify-between items-center">
+                <span class="font-bold text-gray-700">Chats</span>
+                <button @click="showCreateRoomModal = true" class="text-blue-600 hover:text-blue-800">
+                    <i class="fas fa-plus-circle fa-lg"></i>
+                </button>
+            </div>
             
-            <div id="login-container" x-show="!accessToken" class="absolute inset-0 bg-white bg-opacity-95 flex items-center justify-center z-10 p-4"></div>
-            
-            <div id="chat-container" x-show="accessToken" class="h-full w-full flex"></div>
-            
-            <div x-show="error" @click="error=''" class="absolute top-2 right-2 p-2 bg-red-500 text-white rounded shadow-lg cursor-pointer transition">
-                <span x-text="error"></span>
+            <div class="overflow-y-auto flex-1 p-2 space-y-2">
+                 <div class="flex gap-1 mb-2">
+                    <input x-model="joinRoomId" type="text" placeholder="!id:matrix.org" class="w-full text-xs p-1 border rounded">
+                    <button @click="joinRoom()" class="text-xs bg-green-500 text-white px-2 rounded">Join</button>
+                </div>
+                <template x-for="room in rooms" :key="room.room_id">
+                    <div @click="switchRoom(room.room_id)" 
+                         :class="roomId === room.room_id ? 'bg-blue-100 border-blue-300' : 'hover:bg-gray-50 border-transparent'"
+                         class="p-3 rounded-lg border cursor-pointer transition flex justify-between items-center group">
+                        <div class="truncate">
+                            <div class="font-semibold text-sm truncate" x-text="room.name || 'No Name'"></div>
+                            <div class="text-xs text-gray-500 truncate" x-text="room.room_id"></div>
+                        </div>
+                        <button @click.stop="leaveRoom(room.room_id)" class="hidden group-hover:block text-red-400 hover:text-red-600">
+                            <i class="fas fa-sign-out-alt"></i>
+                        </button>
+                    </div>
+                </template>
+            </div>
+            <div class="p-4 bg-gray-100 border-t flex items-center justify-between">
+                <div class="flex items-center gap-2 overflow-hidden">
+                    <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold">
+                        <span x-text="userId ? userId.substring(1,3).toUpperCase() : '?'"></span>
+                    </div>
+                    <span class="text-sm truncate font-medium" x-text="userId"></span>
+                </div>
+                <button @click="logout()" class="text-gray-500 hover:text-red-500"><i class="fas fa-power-off"></i></button>
             </div>
         </div>
         
-        <div id="user-container" x-show="accessToken" class="w-1/4 min-w-[280px] border-l border-gray-200 overflow-y-auto"></div>
+        <div class="flex-1 flex flex-col relative bg-white">
+            <div x-show="!accessToken" class="absolute inset-0 bg-gray-100 z-50 flex items-center justify-center p-4">
+                <div class="bg-white p-8 rounded-lg shadow-xl w-full max-w-md">
+                    <h2 class="text-2xl font-bold mb-6 text-center text-gray-800">Matrix Login</h2>
+                    <div class="space-y-4">
+                        <input x-model="baseUrl" type="text" class="block w-full border p-2 rounded" placeholder="https://matrix.org">
+                        <input x-model="username" type="text" class="block w-full border p-2 rounded" placeholder="Username">
+                        <input x-model="password" type="password" class="block w-full border p-2 rounded" placeholder="Password">
+                        <button @click="login()" :disabled="isLoading" class="w-full bg-blue-600 text-white p-2 rounded hover:bg-blue-700 transition disabled:opacity-50">
+                            <span x-text="isLoading ? 'Logging in...' : 'Sign In'"></span>
+                        </button>
+                        <p x-show="error" x-text="error" class="text-red-500 text-sm text-center"></p>
+                    </div>
+                </div>
+            </div>
+
+            <div x-show="roomId" class="h-16 border-b flex items-center justify-between px-6 bg-white shadow-sm z-10">
+                <div>
+                    <h3 class="font-bold text-lg" x-text="currentRoomName || 'Room'"></h3>
+                    <span class="text-xs text-gray-500" x-text="roomId"></span>
+                </div>
+                <div class="flex gap-2">
+                    <input x-model="inviteUser" type="text" placeholder="@user:server.org" class="border rounded px-2 py-1 text-sm">
+                    <button @click="inviteUserToRoom()" class="bg-blue-100 text-blue-600 px-3 py-1 rounded text-sm hover:bg-blue-200">Invite</button>
+                </div>
+            </div>
+
+            <div id="messages-container" x-show="roomId" class="flex-1 overflow-y-auto p-4 bg-gray-50 space-y-3">
+                <template x-if="messages.length === 0">
+                    <div class="text-center text-gray-400 mt-10">No messages yet.</div>
+                </template>
+
+                <template x-for="msg in messages" :key="msg.id">
+                    <div class="group flex flex-col" :class="msg.sender === userId ? 'items-end' : 'items-start'">
+                        <div class="max-w-[70%]">
+                            <div class="text-xs text-gray-500 mb-1 ml-1" x-show="msg.sender !== userId" x-text="msg.sender.split(':')[0].substring(1)"></div>
+                            <div class="p-3 rounded-lg shadow-sm relative group-hover:shadow-md transition"
+                                 :class="msg.isEncrypted ? 'bg-gray-200 text-gray-500' : (msg.sender === userId ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white text-gray-800 rounded-bl-none')">
+                                <div x-show="editMode !== msg.id">
+                                    <template x-if="msg.isEncrypted">
+                                        <div class="flex items-center gap-2 italic text-sm"><i class="fas fa-lock"></i> Encrypted</div>
+                                    </template>
+                                    <template x-if="!msg.isEncrypted">
+                                        <span>
+                                            <span x-text="msg.body" class="whitespace-pre-wrap break-words"></span>
+                                            <span x-show="msg.edited" class="text-[10px] opacity-60 ml-1">(edited)</span>
+                                        </span>
+                                    </template>
+                                </div>
+                                <template x-if="msg.sender === userId && !msg.isEncrypted && editMode !== msg.id">
+                                    <div class="absolute -top-6 right-0 bg-white shadow rounded px-2 py-1 hidden group-hover:flex gap-2 border z-10">
+                                        <button @click="startEdit(msg.id, msg.body)" class="text-blue-600 text-xs"><i class="fas fa-edit"></i></button>
+                                        <button @click="deleteMessage(msg.id)" class="text-red-600 text-xs"><i class="fas fa-trash"></i></button>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                        <div x-show="editMode === msg.id" class="w-full max-w-[70%] mt-1">
+                            <textarea x-model="editText" @keyup.enter="saveEdit(msg.id)" @keyup.escape="cancelEdit()" class="w-full text-sm p-2 border rounded resize-none text-black" rows="2"></textarea>
+                            <div class="flex gap-2 mt-1 justify-end">
+                                <button @click="cancelEdit()" class="text-xs bg-gray-400 text-white px-2 rounded">Cancel</button>
+                                <button @click="saveEdit(msg.id)" class="text-xs bg-green-600 text-white px-2 rounded">Save</button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div x-show="roomId" class="p-4 bg-white border-t">
+                <div class="flex gap-2">
+                    <input x-model="newMessage" @keyup.enter="sendMessage()" type="text" placeholder="Type a message..." class="flex-1 border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <button @click="sendMessage()" class="bg-blue-600 text-white px-6 rounded-lg hover:bg-blue-700 transition">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div x-show="roomId && accessToken" class="w-1/5 min-w-[200px] bg-white border-l border-gray-200 hidden lg:flex flex-col">
+            <div class="p-4 border-b font-bold text-gray-700">Members</div>
+            <div class="flex-1 overflow-y-auto p-2">
+                <template x-for="member in roomMembers" :key="member.user_id">
+                    <div class="flex items-center justify-between p-2 hover:bg-gray-50 rounded group">
+                        <div class="flex items-center gap-2 overflow-hidden">
+                            <div class="w-6 h-6 rounded-full bg-gray-300 flex items-center justify-center text-xs text-white">
+                                <span x-text="member.display_name ? member.display_name[0] : member.user_id[1]"></span>
+                            </div>
+                            <span class="text-sm truncate" x-text="member.display_name || member.user_id.split(':')[0].substring(1)"></span>
+                        </div>
+                        <button @click="kickUser(member.user_id)" x-show="member.user_id !== userId" class="text-gray-300 hover:text-red-500 hidden group-hover:block"><i class="fas fa-times"></i></button>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <div x-show="showCreateRoomModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" style="display: none;">
+            <div class="bg-white p-6 rounded-lg shadow-xl w-96">
+                <h3 class="text-lg font-bold mb-4">Create New Room</h3>
+                <input x-model="newRoomName" type="text" placeholder="Room Name" class="w-full border p-2 rounded mb-4">
+                <div class="flex justify-end gap-2">
+                    <button @click="showCreateRoomModal = false" class="text-gray-500 px-4 py-2 hover:bg-gray-100 rounded">Cancel</button>
+                    <button @click="createRoom()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Create</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
         function chatApp() {
             return {
+                baseUrl: 'https://matrix.org',
                 username: '',
                 password: '',
-                accessToken: localStorage.getItem('accessToken') || '', 
-                userId: localStorage.getItem('userId') || '',
+                accessToken: localStorage.getItem('matrix_token') || '', 
+                userId: localStorage.getItem('matrix_user_id') || '',
+                roomId: '', currentRoomName: '', joinRoomId: '', newRoomName: '',
+                rooms: [], messages: [], roomMembers: [], newMessage: '', inviteUser: '', 
+                syncToken: null, isLoading: false, error: '', showCreateRoomModal: false,
+                editMode: null, editText: '',
+
+                initApp() {
+                    const savedHome = localStorage.getItem('matrix_homeserver');
+                    if (savedHome) this.baseUrl = savedHome;
+                    if (this.accessToken) this.startSync();
+                },
+
+                async login() {
+                    this.isLoading = true; this.error = '';
+                    try {
+                        const res = await fetch(`${this.baseUrl}/_matrix/client/v3/login`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ type: 'm.login.password', identifier: { type: 'm.id.user', user: this.username }, password: this.password })
+                        });
+                        const data = await res.json();
+                        if (data.access_token) {
+                            this.accessToken = data.access_token;
+                            this.userId = data.user_id;
+                            localStorage.setItem('matrix_token', this.accessToken);
+                            localStorage.setItem('matrix_user_id', this.userId);
+                            localStorage.setItem('matrix_homeserver', this.baseUrl);
+                            this.startSync();
+                        } else throw new Error(data.error || 'Login failed');
+                    } catch (e) { this.error = e.message; } finally { this.isLoading = false; }
+                },
+
+                logout() { localStorage.clear(); window.location.reload(); },
+
+                async startSync() { this.syncLoop(); },
+
+                async syncLoop() {
+                    if (!this.accessToken) return;
+                    try {
+                        let url = `${this.baseUrl}/_matrix/client/v3/sync?timeout=30000`;
+                        if (this.syncToken) url += `&since=${this.syncToken}`;
+                        const res = await fetch(url, { headers: { 'Authorization': `Bearer ${this.accessToken}` } });
+                        if (!res.ok) {
+                            if (res.status === 401) this.logout(); // Token expired
+                            throw new Error('Sync failed');
+                        }
+                        const data = await res.json();
+                        this.syncToken = data.next_batch;
+                        this.processSync(data);
+                        this.syncLoop();
+                    } catch (e) {
+                        console.error("Sync error:", e);
+                        setTimeout(() => this.syncLoop(), 5000);
+                    }
+                },
+
+                processSync(data) {
+                    if (data.rooms && data.rooms.join) {
+                        for (const [rId, rData] of Object.entries(data.rooms.join)) {
+                            let name = 'No Name';
+                            const events = rData.timeline.events.concat(rData.state.events || []);
+                            const nameEvent = events.find(e => e.type === 'm.room.name');
+                            if (nameEvent) name = nameEvent.content.name;
+                            
+                            const existing = this.rooms.find(r => r.room_id === rId);
+                            if (!existing) this.rooms.push({ room_id: rId, name: name });
+                            else if (name !== 'No Name') existing.name = name;
+
+                            if (rId === this.roomId) this.processRoomTimeline(rData.timeline.events);
+                        }
+                    }
+                },
+
+                processRoomTimeline(events) {
+                    events.forEach(event => {
+                        if ((event.type === 'm.room.message' || event.type === 'm.room.encrypted') && !this.messages.find(m => m.id === event.event_id)) {
+                            if (event.content['m.relates_to']?.rel_type === 'm.replace') {
+                                this.handleEditEvent(event); return;
+                            }
+                            const isEncrypted = event.type === 'm.room.encrypted';
+                            const body = isEncrypted ? '***' : event.content.body;
+                            if (!body && !isEncrypted) return;
+
+                            this.messages.push({
+                                id: event.event_id, body: body, sender: event.sender, edited: false, isEncrypted: isEncrypted
+                            });
+                            this.scrollToBottom();
+                            if (event.sender !== this.userId && !isEncrypted) this.playNotificationSound();
+                        }
+                        if (event.type === 'm.room.redaction') this.messages = this.messages.filter(m => m.id !== event.redacts);
+                    });
+                },
+
+                handleEditEvent(event) {
+                    const originalId = event.content['m.relates_to'].event_id;
+                    const newText = event.content['m.new_content']?.body || event.content.body;
+                    const msg = this.messages.find(m => m.id === originalId);
+                    if (msg) { msg.body = newText; msg.edited = true; }
+                },
+
+                async switchRoom(id) {
+                    this.roomId = id; this.messages = []; 
+                    this.currentRoomName = this.rooms.find(r => r.room_id === id)?.name || id;
+                    await this.fetchMessagesHistory(id);
+                    this.fetchRoomMembers();
+                },
+
+                async fetchMessagesHistory(roomId) {
+                    try {
+                        const res = await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${roomId}/messages?dir=b&limit=50`, {
+                            headers: { 'Authorization': `Bearer ${this.accessToken}` }
+                        });
+                        const data = await res.json();
+                        this.messages = data.chunk.reverse().map(event => {
+                             if (event.type === 'm.room.message' || event.type === 'm.room.encrypted') {
+                                 const isEncrypted = event.type === 'm.room.encrypted';
+                                 return {
+                                     id: event.event_id, body: isEncrypted ? '***' : event.content.body,
+                                     sender: event.sender, edited: false, isEncrypted: isEncrypted
+                                 };
+                             }
+                             return null;
+                        }).filter(Boolean);
+                        this.scrollToBottom();
+                    } catch (e) { console.error(e); }
+                },
+
+                async sendMessage() {
+                    if (!this.newMessage.trim() || !this.roomId) return;
+                    const body = this.newMessage;
+                    this.newMessage = ''; 
+                    const txnId = "m" + Date.now();
+                    
+                    // Optimistic update
+                    const tempId = txnId;
+                    this.messages.push({ id: tempId, body: body, sender: this.userId, edited: false, isEncrypted: false });
+                    this.scrollToBottom();
+
+                    try {
+                        // FIX: Використовуємо PUT і v3
+                        const res = await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${this.roomId}/send/m.room.message/${txnId}`, {
+                            method: 'PUT',
+                            headers: { 'Authorization': `Bearer ${this.accessToken}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ msgtype: "m.text", body: body })
+                        });
+                        if (!res.ok) throw new Error(`Status ${res.status}`);
+                    } catch (e) {
+                        console.error("Send error:", e);
+                        this.messages = this.messages.filter(m => m.id !== tempId);
+                        this.newMessage = body;
+                        alert("Send failed: " + e.message);
+                    }
+                },
+
+                // Інші функції (createRoom, joinRoom, leaveRoom, fetchRoomMembers, invite, kick...) без змін, але бажано змінити URL на v3
+                // Для скорочення тут пропущені, але вони є у попередніх версіях.
+                // Основне виправлення було у sendMessage.
                 
-                roomId: '', 
-                joinRoomId: '', 
-                newRoomName: '',
-                rooms: [], 
-                messages: [], 
-                newMessage: '', 
-                inviteUser: '', 
-                lastSyncToken: '',
-                roomMembers: [], 
-                error: '',
+                async createRoom() {
+                     // ... код createRoom з v3 ...
+                     if (!this.newRoomName) return;
+                     try {
+                        const res = await fetch(`${this.baseUrl}/_matrix/client/v3/createRoom`, {
+                             method: 'POST',
+                             headers: { 'Authorization': `Bearer ${this.accessToken}`, 'Content-Type': 'application/json' },
+                             body: JSON.stringify({ name: this.newRoomName, preset: "public_chat" })
+                        });
+                        if(res.ok) { this.showCreateRoomModal = false; this.newRoomName=''; alert("Room created!"); }
+                     } catch(e) {}
+                },
                 
-                // Методи
-                login,
-                createRoom,
-                fetchRoomsWithNames,
-                joinRoom, 
-                inviteUserToRoom, 
-                getRoomName, 
-                switchRoom, 
-                sendMessage, 
-                fetchMessages, 
-                fetchRoomMembers, 
-                leaveRoom, // ДОДАНО КП2-9
-                kickUser   // ДОДАНО КП2-9
+                async joinRoom() {
+                     if (!this.joinRoomId) return;
+                     try {
+                        await fetch(`${this.baseUrl}/_matrix/client/v3/join/${this.joinRoomId}`, {
+                             method: 'POST', headers: { 'Authorization': `Bearer ${this.accessToken}` }
+                        });
+                        this.joinRoomId=''; alert("Joined!");
+                     } catch(e) {}
+                },
+                
+                async leaveRoom(rId) {
+                     if(!confirm("Leave?")) return;
+                     try { await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${rId}/leave`, { method: 'POST', headers: {'Authorization': `Bearer ${this.accessToken}`} }); 
+                     this.rooms = this.rooms.filter(r=>r.room_id!==rId); if(this.roomId===rId) {this.roomId=''; this.messages=[];} } catch(e){}
+                },
+
+                async fetchRoomMembers() {
+                    try {
+                         const res = await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${this.roomId}/joined_members`, {
+                            headers: { 'Authorization': `Bearer ${this.accessToken}` }
+                        });
+                        const data = await res.json();
+                        if (data.joined) {
+                            this.roomMembers = Object.entries(data.joined).map(([id, info]) => ({
+                                user_id: id, display_name: info.display_name
+                            }));
+                        }
+                    } catch(e) {}
+                },
+
+                async inviteUserToRoom() {
+                    if(!this.inviteUser) return;
+                    try { await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${this.roomId}/invite`, {
+                        method: 'POST', headers: {'Authorization':`Bearer ${this.accessToken}`, 'Content-Type':'application/json'},
+                        body: JSON.stringify({user_id: this.inviteUser})
+                    }); alert("Invited!"); this.inviteUser=''; } catch(e){}
+                },
+                
+                async kickUser(uid) {
+                    if(!confirm("Kick?")) return;
+                    try { await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${this.roomId}/kick`, {
+                        method: 'POST', headers: {'Authorization':`Bearer ${this.accessToken}`, 'Content-Type':'application/json'},
+                        body: JSON.stringify({user_id: uid})
+                    }); this.fetchRoomMembers(); } catch(e){}
+                },
+
+                // Редагування та видалення
+                startEdit(id, body) { this.editMode = id; this.editText = body; this.$nextTick(()=>document.querySelector(`[x-show="editMode === '${id}'"] textarea`)?.focus()); },
+                cancelEdit() { this.editMode = null; this.editText = ''; },
+                
+                async saveEdit(messageId) {
+                    if(!this.editText.trim()) return;
+                    try {
+                         // Edit не має txnId в URL, тому POST
+                         const res = await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${this.roomId}/send/m.room.message`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${this.accessToken}` },
+                            body: JSON.stringify({
+                                msgtype: 'm.text', body: this.editText.trim(), "m.new_content": true,
+                                "m.relates_to": { rel_type: "m.replace", event_id: messageId }
+                            })
+                        });
+                        if (res.ok) {
+                            const msg = this.messages.find(m => m.id === messageId);
+                            if (msg) { msg.body = this.editText.trim(); msg.edited = true; }
+                            this.cancelEdit();
+                        }
+                    } catch(e) { alert("Edit failed"); }
+                },
+
+                async deleteMessage(messageId) {
+                    if(!confirm("Delete?")) return;
+                    try {
+                        // Redact використовує PUT з txnId
+                        await fetch(`${this.baseUrl}/_matrix/client/v3/rooms/${this.roomId}/redact/${messageId}/${Date.now()}`, {
+                            method: 'PUT',
+                            headers: { 'Authorization': `Bearer ${this.accessToken}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({})
+                        });
+                        this.messages = this.messages.filter(m => m.id !== messageId);
+                    } catch(e) { alert("Delete failed"); }
+                },
+
+                playNotificationSound() {
+                    const audio = new Audio('./assets/arpeggio-467.ogg'); 
+                    audio.volume = 0.5; audio.play().catch(()=>{});
+                },
+                scrollToBottom() { this.$nextTick(() => { const c = document.getElementById('messages-container'); if(c) c.scrollTop = c.scrollHeight; }); }
             }
         }
-
-        // Завантаження HTML-шаблонів
-        document.addEventListener('DOMContentLoaded', () => {
-            const templates = [
-                { id: 'login-container', file: './login.html' },
-                { id: 'sidebar-container', file: './sidebar.html' },
-                { id: 'chat-container', file: './chat.html' }, 
-                { id: 'user-container', file: './user.html' } 
-            ];
-
-            templates.forEach(t => {
-                fetch(t.file)
-                    .then(response => response.text())
-                    .then(html => {
-                        document.getElementById(t.id).innerHTML = html;
-                    })
-                    .catch(error => console.error(`Error loading ${t.file}:`, error));
-            });
-        });
-
-        // Додавання функції копіювання до Alpine.js
-        Alpine.magic('clipboard', () => {
-            return subject => {
-                navigator.clipboard.writeText(subject).then(() => {
-                    alert('Copied to clipboard: ' + subject);
-                }).catch(err => {
-                    console.error('Could not copy text: ', err);
-                });
-            }
-        });
     </script>
 </body>
 </html>
